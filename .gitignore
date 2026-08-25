@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environment
+venv/
+.venv/
+
+# React
+node_modules/
+dist/
+
+# Environment files
+.env
+
+# Student face datasets
+data/dataset/*
+!data/dataset/.gitkeep
+
+# Trained models
+data/models/*
+!data/models/.gitkeep
