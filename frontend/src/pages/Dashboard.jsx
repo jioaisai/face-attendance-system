@@ -37,6 +37,7 @@ function Dashboard({ onNavigate }) {
 			<div className="stats-grid">
 				<div className="stat-card"><span>Registered students</span><strong>{students.length}</strong></div>
 				<div className="stat-card"><span>Present today</span><strong>{report.present}</strong></div>
+				<div className="stat-card"><span>Absent today</span><strong>{Math.max(students.length - report.present, 0)}</strong></div>
 				<div className="stat-card"><span>Attendance entries</span><strong>{report.total}</strong></div>
 			</div>
 			<div className="panel"><div className="panel-heading"><h2>Recent students</h2><button className="text-button" onClick={() => onNavigate("register")}>Add student</button></div>
