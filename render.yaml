@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: smart-attendance-system
+    runtime: python
+    buildCommand: pip install -r backend/requirements.txt && cd frontend && npm ci && npm run build
+    startCommand: gunicorn --chdir backend app:app
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.0

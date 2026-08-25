@@ -28,4 +28,8 @@ npm.cmd run dev
 
 Open the URL printed by Vite, usually `http://localhost:5173`. The Vite proxy forwards `/api` requests to the Flask server.
 
-Student registration requires a working local camera. OpenCV captures the images on the computer running Flask, not in the browser.
+Student registration requires a working local camera and browser camera permission. Photos are captured in the browser and processed by Flask.
+
+## Deploy a live test link
+
+This repository includes `render.yaml` for a single Render web service. In Render, choose **New > Blueprint**, connect this GitHub repository, and deploy it. Render will build the React frontend and Flask backend together. Share the HTTPS URL Render provides; testers can register students and take attendance after allowing camera access.

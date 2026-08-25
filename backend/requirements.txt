@@ -1,5 +1,6 @@
 Flask
 flask-cors
-opencv-python==4.10.0.84
+opencv-contrib-python==4.10.0.84
 numpy
 pandas
+gunicorn

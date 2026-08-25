@@ -1,3 +1,4 @@
+import base64
 import os
 import time
 
@@ -9,7 +10,8 @@ from config import (
 
 from registration.students_database import (
     student_exists,
-    add_student
+    add_student,
+    get_all_students
 )
 
 
@@ -128,7 +130,7 @@ def register_student(
 
     last_capture_time = 0
 
-    capture_interval = 0.15
+    capture_interval = 1.0
 
 
     print("\n========================================")
@@ -425,4 +427,94 @@ def register_student(
         "name": name,
         "photos": image_count,
         "image_folder": student_folder
+    }
+
+
+def save_registration_images(student_id, name, roll_number, department, section, images):
+    """Persist exactly 60 images captured by the browser camera."""
+    if student_exists(student_id):
+        return {"success": False, "message": "Student ID already exists."}
+    if len(images) != TOTAL_IMAGES:
+        return {"success": False, "message": f"Exactly {TOTAL_IMAGES} photos are required."}
+
+    safe_name = "".join(character for character in name if character.isalnum() or character in (" ", "_", "-")).strip().replace(" ", "_")
+    student_folder = os.path.join(DATASET_DIR, f"{student_id}_{safe_name}")
+    os.makedirs(student_folder, exist_ok=True)
+    try:
+        import cv2
+        import numpy as np
+        face_cascade = cv2.CascadeClassifier(
+            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        )
+        first_image = cv2.imdecode(
+            np.frombuffer(
+                base64.b64decode(images[0].split(",", 1)[-1], validate=True),
+                np.uint8
+            ),
+            cv2.IMREAD_GRAYSCALE
+        )
+        if first_image is None:
+            raise ValueError("The first photo is not a valid image.")
+        first_faces = face_cascade.detectMultiScale(
+            cv2.equalizeHist(first_image), 1.1, 4, minSize=(60, 60)
+        )
+        if len(first_faces) == 0:
+            raise ValueError("No face detected. Keep your face centered in the camera.")
+        x, y, width, height = max(first_faces, key=lambda face: face[2] * face[3])
+        first_face = cv2.resize(first_image[y:y + height, x:x + width], (200, 200))
+
+        if hasattr(cv2, "face"):
+            training_images, labels = [], []
+            students = get_all_students()
+            for label, student in enumerate(students):
+                folder = student.get("image_folder", "")
+                if not folder or not os.path.isdir(folder):
+                    continue
+                for filename in os.listdir(folder):
+                    stored_image = cv2.imread(os.path.join(folder, filename), cv2.IMREAD_GRAYSCALE)
+                    if stored_image is not None:
+                        training_images.append(cv2.resize(stored_image, (200, 200)))
+                        labels.append(label)
+            if training_images:
+                model = cv2.face.LBPHFaceRecognizer_create()
+                model.train(training_images, np.array(labels))
+                matched_label, confidence = model.predict(first_face)
+                if confidence <= 70:
+                    matched_student = students[matched_label]
+                    return {
+                        "success": False,
+                        "duplicate_face": True,
+                        "message": f"This face is already registered to {matched_student['name']} (ID: {matched_student['student_id']})."
+                    }
+        for index, image_data in enumerate(images, start=1):
+            image_bytes = base64.b64decode(image_data.split(",", 1)[-1], validate=True)
+            image_path = os.path.join(student_folder, f"{index}.jpg")
+            with open(image_path, "wb") as image_file:
+                image_file.write(image_bytes)
+            image = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+            if image is None:
+                raise ValueError(f"Photo {index} is not a valid image.")
+            faces = face_cascade.detectMultiScale(
+                cv2.equalizeHist(image), 1.1, 4, minSize=(60, 60)
+            )
+            if len(faces) == 0:
+                raise ValueError(f"No face detected in photo {index}.")
+            x, y, width, height = max(faces, key=lambda face: face[2] * face[3])
+            face_image = cv2.resize(image[y:y + height, x:x + width], (200, 200))
+            cv2.imwrite(image_path, face_image)
+    except (ValueError, TypeError, base64.binascii.Error) as error:
+        for filename in os.listdir(student_folder):
+            os.remove(os.path.join(student_folder, filename))
+        os.rmdir(student_folder)
+        return {"success": False, "message": str(error)}
+
+    database_success, database_message = add_student(
+        student_id, name, roll_number, department, section, student_folder
+    )
+    return {
+        "success": database_success,
+        "message": database_message,
+        "student_id": student_id,
+        "name": name,
+        "photos": TOTAL_IMAGES
     }

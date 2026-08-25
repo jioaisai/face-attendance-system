@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { registerStudent } from "../services/api";
+import { detectFace, registerStudent } from "../services/api";
 
 
 function RegisterStudent() {
@@ -21,6 +21,49 @@ function RegisterStudent() {
     const [message, setMessage] = useState("");
 
     const [messageType, setMessageType] = useState("");
+    const [countdown, setCountdown] = useState(0);
+    const videoRef = useRef(null);
+    const canvasRef = useRef(null);
+    const overlayRef = useRef(null);
+
+    const capturePhotos = async () => {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        videoRef.current.srcObject = stream;
+        await new Promise((resolve) => { videoRef.current.onloadedmetadata = resolve; });
+        for (let seconds = 3; seconds > 0; seconds -= 1) {
+            setCountdown(seconds);
+            setMessage(`Get ready... photo capture starts in ${seconds} seconds.`);
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        setCountdown(0);
+        const photos = [];
+        while (photos.length < 60) {
+            canvasRef.current.width = videoRef.current.videoWidth;
+            canvasRef.current.height = videoRef.current.videoHeight;
+            canvasRef.current.getContext("2d").drawImage(videoRef.current, 0, 0);
+            const image = canvasRef.current.toDataURL("image/jpeg", 0.85);
+            const detection = await detectFace(image);
+            const overlay = overlayRef.current;
+            overlay.width = videoRef.current.videoWidth;
+            overlay.height = videoRef.current.videoHeight;
+            const context = overlay.getContext("2d");
+            context.clearRect(0, 0, overlay.width, overlay.height);
+            if (detection.detected) {
+                const { x, y, width, height } = detection.box;
+                context.strokeStyle = "#22c55e";
+                context.lineWidth = 4;
+                context.strokeRect(x, y, width, height);
+                photos.push(image);
+                setMessage(`Face detected. Photo ${photos.length} of 60 captured.`);
+            } else {
+                setMessage("No face detected. Position your face inside the camera.");
+                window.alert("No face detected. The camera will continue; show your face to capture the next photo.");
+            }
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        stream.getTracks().forEach((track) => track.stop());
+        return photos;
+    };
 
 
     // =====================================================
@@ -95,10 +138,8 @@ function RegisterStudent() {
             // SEND TO FLASK
             // ---------------------------------------------
 
-            const result =
-                await registerStudent(
-                    formData
-                );
+            const images = await capturePhotos();
+            const result = await registerStudent({ ...formData, images });
 
 
             // ---------------------------------------------
@@ -110,6 +151,10 @@ function RegisterStudent() {
             );
 
             setMessageType("success");
+
+            if (result.duplicate_face) {
+                window.alert(result.message);
+            }
 
 
             // ---------------------------------------------
@@ -135,6 +180,10 @@ function RegisterStudent() {
 
             setMessageType("error");
 
+            if (error.message.toLowerCase().includes("already registered")) {
+                window.alert(error.message);
+            }
+
         } finally {
 
             setLoading(false);
@@ -146,6 +195,13 @@ function RegisterStudent() {
     return (
 
         <div className="registration-page">
+
+            <div className="camera-stage">
+                <video ref={videoRef} className="camera-preview" autoPlay muted playsInline />
+                <canvas ref={overlayRef} className="face-overlay" />
+            </div>
+            {countdown > 0 && <div className="message info">Starting in {countdown}...</div>}
+            <canvas ref={canvasRef} hidden />
 
             <div className="registration-card">
 
